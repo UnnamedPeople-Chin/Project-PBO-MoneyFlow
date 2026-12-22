@@ -38,7 +38,7 @@ public class MainFrame extends JFrame {
 
     private JLabel[] menuLabels;
     private String[] menuNames = {"Dashboard", "Transaksi", "Kategori", "Laporan", "About"};
-    private String[] menuIcons = {"[D]", "[T]", "[K]", "[L]", "[A]"};
+    private String[] menuIcons = {"dashboard", "transaksi", "kategori", "laporan", "about"};
 
     public MainFrame(TransactionManager manager, CategoryManager categoryManager) {
         this.manager = manager;
@@ -86,7 +86,7 @@ public class MainFrame extends JFrame {
         menuLabels = new JLabel[menuNames.length];
         for (int i = 0; i < menuNames.length; i++) {
             final int idx = i;
-            MenuButton menuItem = new MenuButton(menuNames[i]);
+            MenuButton menuItem = new MenuButton(menuNames[i], menuIcons[i]);
             menuItem.addMouseListener(new MouseAdapter() {
                 public void mouseClicked(MouseEvent e) { switchMenu(idx); }
             });
@@ -104,9 +104,7 @@ public class MainFrame extends JFrame {
         footerCard.setMaximumSize(new Dimension(170, 48));
         footerCard.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JLabel iconLabel = new JLabel("✨");
-        iconLabel.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 14));
-        iconLabel.setForeground(Color.WHITE);
+        JLabel iconLabel = new JLabel(AppIcons.line("gembok", 18, new Color(204, 144, 224)));
         
         JPanel textPanel = new JPanel();
         textPanel.setOpaque(false);
@@ -404,10 +402,9 @@ public class MainFrame extends JFrame {
 
         JLabel keterangan = new JLabel();
         String text = t.getKeterangan();
-        int spaceIdx = text.indexOf(' ');
-        if (spaceIdx > 0 && spaceIdx <= 3) {
-            String emojiStr = text.substring(0, spaceIdx);
-            keterangan.setText(text.substring(spaceIdx));
+        String emojiStr = EmojiUtils.leadingEmoji(text);
+        if (!emojiStr.isEmpty()) {
+            keterangan.setText(EmojiUtils.withoutEmoji(text));
             keterangan.setIcon(EmojiUtils.getIcon(emojiStr, 18, keterangan));
             keterangan.setIconTextGap(8);
         } else {
@@ -644,10 +641,10 @@ public class MainFrame extends JFrame {
                 setBorder(BorderFactory.createEmptyBorder(0, 14, 0, 0));
                 
                 String text = val != null ? val.toString() : "";
-                int spaceIdx = text.indexOf(' ');
-                if (spaceIdx > 0 && spaceIdx <= 3) {
-                    setText(text.substring(spaceIdx));
-                    setIcon(EmojiUtils.getIcon(text.substring(0, spaceIdx), 18, t));
+                String emojiStr = EmojiUtils.leadingEmoji(text);
+                if (!emojiStr.isEmpty()) {
+                    setText(EmojiUtils.withoutEmoji(text));
+                    setIcon(EmojiUtils.getIcon(emojiStr, 18, t));
                     setIconTextGap(8);
                 } else {
                     setText(text);
@@ -750,6 +747,7 @@ public class MainFrame extends JFrame {
             // Ikon dari data kategori
             JLabel icon = new JLabel("", SwingConstants.CENTER);
             icon.setIcon(EmojiUtils.getIcon(cat.getIcon(), 48, icon));
+            icon.setAlignmentX(Component.CENTER_ALIGNMENT); // sejajar dengan nama kategori
             icon.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
 
             JPanel textPanel = new JPanel();
@@ -988,8 +986,8 @@ public class MainFrame extends JFrame {
         iconInputRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));
         iconInputRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         
-        JLabel iconPreview = new JLabel(isEdit ? cat.getIcon() : "📌");
-        iconPreview.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 22));
+        JLabel iconPreview = new JLabel();
+        iconPreview.setIcon(EmojiUtils.getIcon(isEdit ? cat.getIcon() : EmojiUtils.DEFAULT_EMOJI, 22, iconPreview));
         iconPreview.setPreferredSize(new Dimension(38, 38));
         iconPreview.setHorizontalAlignment(SwingConstants.CENTER);
         iconPreview.setBorder(BorderFactory.createLineBorder(borderCol));
@@ -1004,8 +1002,7 @@ public class MainFrame extends JFrame {
             public void removeUpdate(javax.swing.event.DocumentEvent e) { updatePreview(); }
             public void changedUpdate(javax.swing.event.DocumentEvent e) { updatePreview(); }
             void updatePreview() {
-                String v = tfIcon.getText().trim();
-                iconPreview.setText(v.isEmpty() ? "📌" : v);
+                iconPreview.setIcon(EmojiUtils.getIcon(tfIcon.getText(), 22, iconPreview));
             }
         });
         
@@ -1031,7 +1028,7 @@ public class MainFrame extends JFrame {
             eb.setBackground(new Color(248,248,252));
             eb.setBorderPainted(false); eb.setFocusPainted(false);
             eb.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            eb.addActionListener(ev -> { tfIcon.setText(em); iconPreview.setText(em); });
+            eb.addActionListener(ev -> tfIcon.setText(em));
             pickerGrid.add(eb);
         }
 
@@ -1055,7 +1052,7 @@ public class MainFrame extends JFrame {
             }
             String tipe = cbTipe.getSelectedValue();
             String iconVal = tfIcon.getText().trim();
-            if (iconVal.isEmpty()) iconVal = "📌";
+            if (!EmojiUtils.isEmoji(iconVal)) iconVal = EmojiUtils.DEFAULT_EMOJI;
             
             if (isEdit) categoryManager.updateCategory(editGlobalIdx, nama, tipe, iconVal);
             else categoryManager.addCategory(new Category(nama, tipe, false, iconVal));
@@ -1268,10 +1265,10 @@ public class MainFrame extends JFrame {
 
                 String text = entry.getKey();
                 JLabel nama = new JLabel();
-                int spaceIdx = text.indexOf(' ');
-                if (spaceIdx > 0 && spaceIdx <= 3) {
-                    nama.setText(text.substring(spaceIdx));
-                    nama.setIcon(EmojiUtils.getIcon(text.substring(0, spaceIdx), 16, nama));
+                String emojiStr = EmojiUtils.leadingEmoji(text);
+                if (!emojiStr.isEmpty()) {
+                    nama.setText(EmojiUtils.withoutEmoji(text));
+                    nama.setIcon(EmojiUtils.getIcon(emojiStr, 16, nama));
                     nama.setIconTextGap(8);
                 } else {
                     nama.setText("• " + text);
@@ -1658,8 +1655,9 @@ public class MainFrame extends JFrame {
                 setAlignmentX(Component.LEFT_ALIGNMENT);
                 
                 tf = factory.createTF(defaultDate);
-                JButton btn = new JButton("📅");
-                btn.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 16));
+                JButton btn = new JButton(AppIcons.line("kalender", 18, ACCENT_BLUE));
+                btn.setPreferredSize(new Dimension(42, 38));
+                btn.setToolTipText("Pilih tanggal");
                 btn.setBackground(Color.WHITE);
                 btn.setBorder(BorderFactory.createLineBorder(borderCol));
                 btn.setFocusPainted(false);
@@ -2103,11 +2101,11 @@ public class MainFrame extends JFrame {
         teamGrid.setMaximumSize(new Dimension(Integer.MAX_VALUE, 190));
         teamGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        // Create 4 developer cards (2 guys, 2 girls)
-        teamGrid.add(createMemberCard("👩‍💻", "Anisa Aulia", "NIM: 3.34.25.1.04"));
-        teamGrid.add(createMemberCard("👨‍💻", "Jizdan Yuflikh R", "NIM: 3.34.25.1.12"));
-        teamGrid.add(createMemberCard("👩‍💻", "Kafka Nafisa", "NIM: 3.34.25.1.13"));
-        teamGrid.add(createMemberCard("👨‍💻", "Nazriel Farras Khairiya P S", "NIM: 3.34.25.1.20"));
+        // Create 4 developer cards
+        teamGrid.add(createMemberCard("Anisa Aulia", "NIM: 3.34.25.1.04"));
+        teamGrid.add(createMemberCard("Jizdan Yuflikh R", "NIM: 3.34.25.1.12"));
+        teamGrid.add(createMemberCard("Kafka Nafisa", "NIM: 3.34.25.1.13"));
+        teamGrid.add(createMemberCard("Nazriel Farras Khairiya P S", "NIM: 3.34.25.1.20"));
 
         content.add(teamGrid);
         content.add(Box.createVerticalStrut(25));
@@ -2131,9 +2129,9 @@ public class MainFrame extends JFrame {
         JPanel projectDetails = new JPanel(new GridLayout(3, 2, 10, 10));
         projectDetails.setOpaque(false);
 
-        addInfoRow(projectDetails, "📚", "Mata Kuliah:", "Pemrograman Berorientasi Objek (PBO)");
-        addInfoRow(projectDetails, "👨‍🏫", "Dosen Pengampu:", "Bapak Arif Fitra Setyawan S,Pd., M.Kom.");
-        addInfoRow(projectDetails, "🛠️", "Tech Stack:", "Java Swing (GUI), File I/O (CSV Storage), OOP Design");
+        addInfoRow(projectDetails, "buku", "Mata Kuliah:", "Pemrograman Berorientasi Objek (PBO)");
+        addInfoRow(projectDetails, "orang", "Dosen Pengampu:", "Bapak Arif Fitra Setyawan S,Pd., M.Kom.");
+        addInfoRow(projectDetails, "kode", "Tech Stack:", "Java Swing (GUI), File I/O (CSV Storage), OOP Design");
 
         projectCard.add(projectDetails, BorderLayout.CENTER);
         content.add(projectCard);
@@ -2163,14 +2161,13 @@ public class MainFrame extends JFrame {
         return mainPanel;
     }
 
-    private JPanel createMemberCard(String avatar, String name, String nim) {
+    private JPanel createMemberCard(String name, String nim) {
         RoundedPanel memberCard = new RoundedPanel(14, 4);
         memberCard.setBackground(BG_CARD);
         memberCard.setLayout(new BorderLayout(12, 0));
         memberCard.setBorder(BorderFactory.createEmptyBorder(12, 18, 12, 18));
 
-        JLabel avatarLabel = new JLabel(avatar);
-        avatarLabel.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 32));
+        JLabel avatarLabel = new JLabel(AppIcons.avatar(name, 42, ACCENT_BLUE));
         avatarLabel.setVerticalAlignment(SwingConstants.CENTER);
 
         JPanel details = new JPanel();
@@ -2201,8 +2198,8 @@ public class MainFrame extends JFrame {
         JPanel rowPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         rowPanel.setOpaque(false);
 
-        JLabel iconLabel = new JLabel(" " + icon + "  ");
-        iconLabel.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 13));
+        JLabel iconLabel = new JLabel(AppIcons.line(icon, 18, ACCENT_BLUE));
+        iconLabel.setBorder(BorderFactory.createEmptyBorder(0, 2, 0, 10));
 
         JLabel textLabel = new JLabel(labelText);
         textLabel.setFont(new Font("Segoe UI", Font.BOLD, 13));
@@ -2413,6 +2410,7 @@ class RoundedPanel extends JPanel {
 // ===================== MENU BUTTON =====================
 class MenuButton extends JPanel {
     private JLabel label;
+    private String iconName;
     private Color normalColor = new Color(28, 14, 56);
     private Color hoverColor = new Color(46, 23, 105);
     private Color activeColor = new Color(82, 50, 143);
@@ -2421,15 +2419,16 @@ class MenuButton extends JPanel {
     private boolean isHovered = false;
     private boolean isActive = false;
 
-    public MenuButton(String text) {
+    public MenuButton(String text, String iconName) {
         super(new FlowLayout(FlowLayout.LEFT, 22, 11));
+        this.iconName = iconName;
         setMaximumSize(new Dimension(220, 48));
         setBackground(normalColor);
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
         label = new JLabel(text);
-        label.setForeground(new Color(180, 160, 210));
-        label.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        label.setIconTextGap(12);
+        styleLabel();
         add(label);
 
         timer = new javax.swing.Timer(15, e -> {
@@ -2459,14 +2458,15 @@ class MenuButton extends JPanel {
 
     public void setActive(boolean active) {
         this.isActive = active;
-        if (active) {
-            label.setForeground(Color.WHITE);
-            label.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        } else {
-            label.setForeground(new Color(180, 160, 210));
-            label.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-        }
+        styleLabel();
         timer.start();
+    }
+
+    private void styleLabel() {
+        Color color = isActive ? Color.WHITE : new Color(180, 160, 210);
+        label.setForeground(color);
+        label.setFont(new Font("Segoe UI", isActive ? Font.BOLD : Font.PLAIN, 14));
+        label.setIcon(AppIcons.line(iconName, 18, color));
     }
 
     public JLabel getLabel() { return label; }

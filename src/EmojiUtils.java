@@ -1,34 +1,57 @@
+import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
 import java.io.InputStream;
 import java.net.URL;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.HashMap;
-import java.util.Map;
-public class EmojiUtils {
-    
-    public static class AsyncIcon extends ImageIcon {
-        private Icon delegate;
-        public AsyncIcon(Icon blank) { this.delegate = blank; }
-        public void setDelegate(Icon loaded) { this.delegate = loaded; }
-        @Override public int getIconWidth() { return delegate.getIconWidth(); }
-        @Override public int getIconHeight() { return delegate.getIconHeight(); }
-        @Override public synchronized void paintIcon(Component c, Graphics g, int x, int y) {
-            delegate.paintIcon(c, g, x, y);
-        }
-    }
-    private static final Map<String, ImageIcon> cache = new HashMap<>();
-    private static final Path CACHE_DIR = Paths.get("emojis");
+import java.nio.file.*;
+import java.util.*;
 
-    static {
-        try {
-            if (!Files.exists(CACHE_DIR)) {
-                Files.createDirectories(CACHE_DIR);
+/**
+ * Ikon emoji berwarna (Twemoji). Gambar di folder emojis/ dibaca langsung, yang belum
+ * ada diunduh di latar belakang. Selama menunggu, atau kalau gagal, tampil ikon pin.
+ */
+public class EmojiUtils {
+    public static final String DEFAULT_EMOJI = "\uD83D\uDCCC"; // 📌
+
+    private static final Path CACHE_DIR = Paths.get("emojis");
+    private static final Map<String, Source> sources = new HashMap<>();
+
+    /** Satu gambar emoji yang dipakai bersama oleh semua ukuran dan komponen. */
+    private static class Source {
+        BufferedImage image; // null = pakai ikon pin
+        final Set<Component> waiting = Collections.newSetFromMap(new WeakHashMap<>());
+    }
+
+    private static class EmojiIcon extends ImageIcon {
+        private final Source source;
+        private final int size;
+        private BufferedImage scaled;
+        private BufferedImage scaledFrom;
+
+        EmojiIcon(Source source, int size) {
+            this.source = source;
+            this.size = size;
+        }
+
+        @Override public int getIconWidth()  { return size; }
+        @Override public int getIconHeight() { return size; }
+
+        @Override
+        public void paintIcon(Component c, Graphics g, int x, int y) {
+            if (source.image == null) {
+                AppIcons.line("pin", size, new Color(115, 72, 195)).paintIcon(c, g, x, y);
+                return;
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+            // Perkecil sesuai skala layar supaya tetap tajam di 125%, 150%, dan 200%
+            AffineTransform tx = ((Graphics2D) g).getTransform();
+            int px = Math.max(1, (int) Math.round(size * Math.hypot(tx.getScaleX(), tx.getShearY())));
+            if (scaled == null || scaled.getWidth() != px || scaledFrom != source.image) {
+                scaled = resize(source.image, px);
+                scaledFrom = source.image;
+            }
+            g.drawImage(scaled, x, y, size, size, null);
         }
     }
 
@@ -36,78 +59,98 @@ public class EmojiUtils {
         return getIcon(emoji, size, null);
     }
 
+    /** Dipanggil dari EDT. repaintTarget digambar ulang begitu unduhannya selesai. */
     public static ImageIcon getIcon(String emoji, int size, Component repaintTarget) {
-        if (emoji == null || emoji.isEmpty()) return null;
-        
-        // Strip variation selectors or spaces if any
-        emoji = emoji.trim();
-        if (emoji.isEmpty()) return null;
-
-        String hex = getHex(emoji);
-        if (hex.isEmpty()) return null;
-
-        String key = hex + "_" + size;
-        if (cache.containsKey(key)) {
-            return cache.get(key);
+        String hex = getHex(isEmoji(emoji) ? emoji.trim() : DEFAULT_EMOJI);
+        Source source = sources.get(hex);
+        if (source == null) {
+            source = new Source();
+            sources.put(hex, source);
+            source.image = read(CACHE_DIR.resolve(hex + ".png"));
+            if (source.image == null) download(hex, source);
         }
+        if (source.image == null && repaintTarget != null) source.waiting.add(repaintTarget);
+        return new EmojiIcon(source, size);
+    }
 
-        // Return blank immediately, load in background
-        ImageIcon blankImg = new ImageIcon(new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB));
-        AsyncIcon asyncIcon = new AsyncIcon(blankImg);
-        cache.put(key, asyncIcon);
+    /** Emoji di awal keterangan ("🍔 Makanan - ..."), atau "" kalau diawali kata biasa. */
+    public static String leadingEmoji(String text) {
+        if (text == null) return "";
+        int space = text.indexOf(' ');
+        String first = space > 0 ? text.substring(0, space) : "";
+        return isEmoji(first) ? first : "";
+    }
 
-        new Thread(() -> {
+    /** Keterangan tanpa emoji di depannya. */
+    public static String withoutEmoji(String text) {
+        return text == null ? "" : text.substring(leadingEmoji(text).length()).trim();
+    }
+
+    public static boolean isEmoji(String s) {
+        if (s == null || s.trim().isEmpty()) return false;
+        int cp = s.trim().codePointAt(0);
+        return cp >= 0x2190 && !Character.isLetterOrDigit(cp);
+    }
+
+    private static BufferedImage read(Path file) {
+        try {
+            return Files.exists(file) ? ImageIO.read(file.toFile()) : null;
+        } catch (Exception e) {
+            return null; // berkas rusak, unduh ulang
+        }
+    }
+
+    private static void download(String hex, Source source) {
+        Thread worker = new Thread(() -> {
+            Path tmp = null;
             try {
-                Path localPath = CACHE_DIR.resolve(hex + ".png");
-                if (!Files.exists(localPath)) {
-                    String urlStr = "https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/" + hex + ".png";
-                    try (InputStream in = new URL(urlStr).openStream()) {
-                        Files.copy(in, localPath);
-                    } catch (Exception e) {
-                        System.err.println("Failed to download emoji: " + hex);
-                    }
+                Files.createDirectories(CACHE_DIR);
+                tmp = Files.createTempFile(CACHE_DIR, hex, ".tmp");
+                URL url = new URL("https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/" + hex + ".png");
+                try (InputStream in = url.openStream()) {
+                    Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
                 }
-                
-                if (Files.exists(localPath)) {
-                    Image img = Toolkit.getDefaultToolkit().getImage(localPath.toString());
-                    MediaTracker tracker = new MediaTracker(new JPanel());
-                    tracker.addImage(img, 0);
-                    tracker.waitForID(0);
-                    
-                    Image scaled = img.getScaledInstance(size, size, Image.SCALE_SMOOTH);
-                    tracker = new MediaTracker(new JPanel());
-                    tracker.addImage(scaled, 1);
-                    tracker.waitForID(1);
-                    
-                    ImageIcon loaded = new ImageIcon(scaled);
-                    asyncIcon.setDelegate(loaded);
-                    cache.put(key, loaded); // Replace async with real icon in cache
-                    
-                    if (repaintTarget != null) {
-                        SwingUtilities.invokeLater(repaintTarget::repaint);
-                    }
-                }
+                BufferedImage image = read(tmp);
+                if (image == null) return;
+                Files.move(tmp, CACHE_DIR.resolve(hex + ".png"), StandardCopyOption.REPLACE_EXISTING);
+                SwingUtilities.invokeLater(() -> {
+                    source.image = image;
+                    for (Component c : source.waiting) c.repaint();
+                    source.waiting.clear();
+                });
             } catch (Exception e) {
-                e.printStackTrace();
+                System.err.println("Gagal mengunduh emoji: " + hex);
+            } finally {
+                try { if (tmp != null) Files.deleteIfExists(tmp); } catch (Exception ignored) { }
             }
-        }).start();
+        });
+        worker.setDaemon(true);
+        worker.start();
+    }
 
-        return asyncIcon;
+    /** Mengecil bertahap (maksimal setengah per langkah) supaya detail kecil tidak pecah. */
+    private static BufferedImage resize(BufferedImage src, int px) {
+        BufferedImage out = src;
+        int w = src.getWidth();
+        do {
+            w = Math.max(px, w / 2);
+            if (src.getWidth() < px) w = px;
+            BufferedImage step = new BufferedImage(w, w, BufferedImage.TYPE_INT_ARGB_PRE);
+            Graphics2D g = step.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(out, 0, 0, w, w, null);
+            g.dispose();
+            out = step;
+        } while (w != px);
+        return out;
     }
 
     private static String getHex(String emoji) {
         StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < emoji.length(); i++) {
-            int cp = emoji.codePointAt(i);
-            if (cp == 0xFE0F) { // Skip variation selector
-                continue;
-            }
+        emoji.codePoints().filter(cp -> cp != 0xFE0F).forEach(cp -> { // lewati variation selector
             if (sb.length() > 0) sb.append("-");
             sb.append(Integer.toHexString(cp));
-            if (Character.isSupplementaryCodePoint(cp)) {
-                i++;
-            }
-        }
+        });
         return sb.toString();
     }
 }

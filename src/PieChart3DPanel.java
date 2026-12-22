@@ -144,11 +144,7 @@ public class PieChart3DPanel extends JPanel {
         if (keterangan == null || keterangan.isEmpty()) return "Lainnya";
         int dashIdx = keterangan.indexOf(" - ");
         String prefix = (dashIdx > 0) ? keterangan.substring(0, dashIdx) : keterangan;
-        int spaceIdx = prefix.indexOf(' ');
-        if (spaceIdx > 0 && spaceIdx <= 4) {
-            return prefix.substring(spaceIdx + 1).trim();
-        }
-        return prefix.trim();
+        return EmojiUtils.withoutEmoji(prefix);
     }
 
     private Color getDarkColor(Color c) {

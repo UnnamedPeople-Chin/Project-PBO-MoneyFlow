@@ -131,20 +131,12 @@ public class HorizontalBarChart3DPanel extends JPanel {
         if (keterangan == null || keterangan.isEmpty()) return "Lainnya";
         int dashIdx = keterangan.indexOf(" - ");
         String prefix = (dashIdx > 0) ? keterangan.substring(0, dashIdx) : keterangan;
-        int spaceIdx = prefix.indexOf(' ');
-        if (spaceIdx > 0 && spaceIdx <= 4) {
-            return prefix.substring(spaceIdx + 1).trim();
-        }
-        return prefix.trim();
+        return EmojiUtils.withoutEmoji(prefix);
     }
 
     private static String getEmojiFromKeterangan(String keterangan) {
-        if (keterangan == null || keterangan.isEmpty()) return "📌";
-        int spaceIdx = keterangan.indexOf(' ');
-        if (spaceIdx > 0 && spaceIdx <= 4) {
-            return keterangan.substring(0, spaceIdx);
-        }
-        return "📌";
+        String emoji = EmojiUtils.leadingEmoji(keterangan);
+        return emoji.isEmpty() ? EmojiUtils.DEFAULT_EMOJI : emoji;
     }
 
     private String formatRupiah(double val) {
@@ -267,7 +259,6 @@ public class HorizontalBarChart3DPanel extends JPanel {
             double barW = (val / maxVal) * chartWidth * animProgress;
 
             // Draw Y axis labels: Emoji + Category
-            // Emoji Icon (Async downloaded Twemoji)
             ImageIcon emojiIcon = EmojiUtils.getIcon(emoji, 18, this);
             int emojiX = 15;
             int labelX = 40;
@@ -325,7 +316,7 @@ public class HorizontalBarChart3DPanel extends JPanel {
             Bar3DInfo bar = bars.get(hoveredBarIdx);
             g2.setFont(new Font("Segoe UI", Font.PLAIN, 11));
             String valStr = formatRupiah(bar.value);
-            String labelStr = bar.emoji + " " + bar.category + " (" + bar.type + ")";
+            String labelStr = bar.category + " (" + bar.type + ")";
 
             int tooltipW = Math.max(g2.getFontMetrics().stringWidth(valStr), g2.getFontMetrics().stringWidth(labelStr)) + 24;
             int tooltipH = 46;
