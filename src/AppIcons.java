@@ -1,6 +1,9 @@
 import javax.swing.Icon;
 import java.awt.*;
 import java.awt.geom.*;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Ikon antarmuka yang digambar dengan Java 2D, jadi tajam di semua ukuran dan skala layar. */
 public class AppIcons {
@@ -14,6 +17,13 @@ public class AppIcons {
                 g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 drawLine(g, name);
             }
+        };
+    }
+
+    /** Logo MoneyFlow: dompet dengan koin. */
+    public static Icon logo(int size) {
+        return new Vector(size) {
+            void draw(Graphics2D g) { drawLogo(g, size, size * g.getTransform().getScaleX()); }
         };
     }
 
@@ -31,6 +41,21 @@ public class AppIcons {
                 g.drawString(initials, (size - fm.stringWidth(initials)) / 2f, (size - fm.getHeight()) / 2f + fm.getAscent());
             }
         };
+    }
+
+    /** Logo dalam semua ukuran yang dipakai Windows untuk title bar, taskbar, dan Alt+Tab. */
+    public static List<Image> windowIcons() {
+        List<Image> images = new ArrayList<>();
+        for (int s : new int[]{16, 20, 24, 32, 40, 48, 64, 128, 256}) images.add(logoImage(s));
+        return images;
+    }
+
+    public static BufferedImage logoImage(int size) {
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        logo(size).paintIcon(null, g, 0, 0);
+        g.dispose();
+        return img;
     }
 
     private static void drawLine(Graphics2D g, String name) {
@@ -90,6 +115,42 @@ public class AppIcons {
                 Path2D pin = path(7.8, 2.8, 7.8, 7.4, 5.4, 10.4, 5.4, 12.4, 14.6, 12.4, 14.6, 10.4, 12.2, 7.4, 12.2, 2.8);
                 g.draw(pin);
         }
+    }
+
+    /** px = ukuran di layar. Di ukuran kecil detail halus dibuang dan bentuknya dibesarkan. */
+    private static void drawLogo(Graphics2D g, double size, double px) {
+        g.scale(size / 100, size / 100);
+        boolean small = px < 40;
+        double edge = small ? 0 : 3;
+        g.setPaint(new GradientPaint(0, 0, new Color(142, 92, 232), 0, 100, new Color(66, 34, 162)));
+        g.fill(round(edge, edge, 100 - 2 * edge, 100 - 2 * edge, small ? 20 : 23));
+        if (small) { g.translate(50, 50); g.scale(1.16, 1.16); g.translate(-50, -51.5); }
+
+        // Koin
+        g.setPaint(new GradientPaint(0, 16, new Color(255, 218, 110), 0, 50, new Color(245, 166, 35)));
+        g.fill(dot(46, 34, 17));
+        if (!small) {
+            g.setColor(new Color(176, 104, 8, 150));
+            g.setStroke(new BasicStroke(2.2f));
+            g.draw(dot(46, 34, 11.5));
+        }
+
+        // Dompet
+        Shape body = round(18, 41, 64, 40, 9);
+        g.setPaint(new GradientPaint(0, 41, Color.WHITE, 0, 81, new Color(222, 208, 250)));
+        g.fill(body);
+        if (!small) {
+            g.setColor(new Color(115, 72, 195, 70));
+            g.fill(round(26, 49, 27, 3, 1.5));
+        }
+
+        // Pengait
+        g.setColor(new Color(74, 38, 160));
+        Area clasp = new Area(round(58, 52.5, 40, 17, 8.5));
+        clasp.intersect(new Area(body));
+        g.fill(clasp);
+        g.setColor(new Color(255, 205, 88));
+        g.fill(dot(67, 61, small ? 4.4 : 3.6));
     }
 
     private static Shape round(double x, double y, double w, double h, double r) {

@@ -44,6 +44,7 @@ public class MainFrame extends JFrame {
         this.manager = manager;
         this.categoryManager = categoryManager;
         setTitle("MoneyFlow - Personal Finance Tracker");
+        setIconImages(AppIcons.windowIcons());
         setSize(1200, 750);
         setMinimumSize(new Dimension(1000, 650));
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -79,6 +80,8 @@ public class MainFrame extends JFrame {
         JLabel logo = new JLabel("MoneyFlow");
         logo.setForeground(Color.WHITE);
         logo.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        logo.setIcon(AppIcons.logo(26));
+        logo.setIconTextGap(10);
         logoPanel.add(logo);
         sidebar.add(logoPanel);
         sidebar.add(Box.createVerticalStrut(28));
@@ -2061,9 +2064,7 @@ public class MainFrame extends JFrame {
         headerCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110));
         headerCard.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JLabel brandIcon = new JLabel("✨");
-        brandIcon.setFont(new Font("Segoe UI Emoji", Font.PLAIN, 40));
-        brandIcon.setForeground(ACCENT_BLUE);
+        JLabel brandIcon = new JLabel(AppIcons.logo(56));
 
         JPanel brandTextPanel = new JPanel();
         brandTextPanel.setOpaque(false);
